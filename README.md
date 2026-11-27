@@ -65,7 +65,9 @@ grep -rl 'static-tweaker.js' --include='*.html' . | xargs sed -i '/static-tweake
    link. Changed text gets an orange outline.
 5. Edits are kept in the browser per page and come back after a reload. The
    box shows the edits for every page, and **Copy** copies them all.
-   **Undo page** reverts this page; **Clear all** empties the log.
+   Above the log, each change has a ↺ button that resets it to the original
+   and drops it from the log, and each page has a **Clear** button that resets
+   every change on that page. **Clear all** empties the log.
 
 An edit whose new text is already in the source drops out of the log the next
 time the page loads, so after you apply and redeploy, the box only holds what

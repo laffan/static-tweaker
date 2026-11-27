@@ -522,6 +522,17 @@ html.st-editing [data-st-target]:focus { outline: 2px solid #0a84ff; background-
   .foot { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
   .hint { flex: 1; color: #8e8e93; font-size: 11px; }
   .closed .body { display: none; }
+  .changes { max-height: 170px; overflow: auto; margin-bottom: 6px; }
+  .changes:empty { display: none; }
+  .page { display: flex; align-items: center; gap: 6px; margin: 2px 0; color: #aeaeb2; font-weight: 600; }
+  .page + .page, .row + .page { margin-top: 6px; }
+  .page .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page .here { color: #8e8e93; font-weight: 400; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 1px 0 1px 8px; }
+  .row .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.stale .what { color: #ff9f0a; }
+  button.small { padding: 1px 7px; font-size: 11px; }
+  button.icon { padding: 0 6px; font-size: 13px; line-height: 18px; }
   .handle { position: fixed; z-index: 2147483646; display: none; width: 18px; height: 24px; margin: 0;
     padding: 0; border-radius: 5px; background: #0a84ff; color: #fff; cursor: grab; touch-action: none;
     font: 14px/24px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center; user-select: none;
@@ -537,10 +548,10 @@ html.st-editing [data-st-target]:focus { outline: 2px solid #0a84ff; background-
     <button class="fold" title="Show or hide the log"></button>
   </div>
   <div class="body">
+    <div class="changes"></div>
     <textarea readonly spellcheck="false" placeholder="No edits yet. Turn on Edit and click any text."></textarea>
     <div class="foot">
       <span class="hint">Enter saves · Esc undoes · ⌘B/I/U formats · drag ⠿ to reorder · ⌘-click follows a link</span>
-      <button class="clear-page">Undo page</button>
       <button class="clear-all">Clear all</button>
     </div>
   </div>
@@ -625,6 +636,7 @@ html.st-editing [data-st-target]:focus { outline: 2px solid #0a84ff; background-
     panel.classList.toggle("closed", !ui.open);
     const text = logText();
     if (box.value !== text) box.value = text;
+    renderChanges();
   }
 
   function setEditing(on) {
@@ -650,6 +662,107 @@ html.st-editing [data-st-target]:focus { outline: 2px solid #0a84ff; background-
     render();
   }
 
+  // Put one change back the way the source has it, and drop it from the log.
+  // A change on another page is only dropped: that page loads the original.
+  function resetChange(f, key) {
+    const edits = store[f];
+    if (!edits || !edits[key]) return;
+    if (f === FILE) {
+      if (key.startsWith("order:")) {
+        for (const [list, info] of lists)
+          if (orderKey(info.selector) === key) arrange(list, info.orig.map((_, k) => k));
+      } else {
+        for (const [el, info] of targets) {
+          if (info.selector !== key) continue;
+          setValue(el, info, info.original);
+          el.removeAttribute("data-st-changed");
+        }
+      }
+    }
+    delete edits[key];
+    refreshOrderLabels();
+    save();
+    render();
+  }
+
+  function clearPage(f) {
+    if (f === FILE) return undoPage();
+    delete store[f];
+    save();
+    render();
+  }
+
+  // The list of changes above the log: one row per change, grouped by page.
+  const changesEl = $(".changes");
+  let changesSig = null;
+  const plain = (html) => canon(new DOMParser().parseFromString(String(html), "text/html").body.textContent);
+  const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  function describe(e) {
+    if (e.reorder) {
+      const first = e.order.slice(0, 3).map((i) => clip(e.items[i] || "", 18));
+      return {
+        text: `Reorder${e.near ? " under " + e.near : ""}: ${first.join(", ")}${e.order.length > 3 ? ", …" : ""}`,
+        title: e.order.map((i) => e.items[i]).join("\n"),
+      };
+    }
+    const b = plain(e.before);
+    const a = plain(e.after);
+    if (b === a) return { text: `Formatting: “${clip(a, 60)}”`, title: e.after };
+    return { text: `“${clip(b, 26)}” → “${clip(a, 34)}”`, title: `Was: ${b}\nNow: ${a}` };
+  }
+  function button(label, cls, title, onClick) {
+    const btn = document.createElement("button");
+    btn.className = cls;
+    btn.textContent = label;
+    btn.title = title;
+    btn.setAttribute("aria-label", title);
+    btn.addEventListener("click", onClick);
+    return btn;
+  }
+  function renderChanges() {
+    const pages = Object.keys(store).filter((f) => Object.keys(store[f]).length);
+    pages.sort((a, b) => (a === FILE ? -1 : b === FILE ? 1 : a < b ? -1 : 1));
+    const sig = JSON.stringify(pages.map((f) => [f, store[f]]));
+    if (sig === changesSig) return;
+    changesSig = sig;
+    changesEl.replaceChildren();
+    for (const f of pages) {
+      const head = document.createElement("div");
+      head.className = "page";
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = f;
+      if (f === FILE) {
+        const here = document.createElement("span");
+        here.className = "here";
+        here.textContent = " · this page";
+        name.append(here);
+      }
+      head.append(
+        name,
+        button("Clear", "small", `Undo every change on ${f}`, () => {
+          const n = Object.keys(store[f] || {}).length;
+          if (n === 1 || confirm(`Undo all ${n} changes on ${f}?`)) clearPage(f);
+        }),
+      );
+      changesEl.append(head);
+      const entries = Object.entries(store[f]).sort(
+        ([, a], [, b]) => (a.reorder ? 1 : 0) - (b.reorder ? 1 : 0) || a.t - b.t,
+      );
+      for (const [key, e] of entries) {
+        const row = document.createElement("div");
+        row.className = "row" + (e.stale ? " stale" : "");
+        const what = document.createElement("span");
+        what.className = "what";
+        const d = describe(e);
+        what.textContent = d.text;
+        what.title = (e.stale ? "The source changed under this edit.\n" : "") + d.title;
+        row.append(what, button("↺", "icon", "Reset to original", () => resetChange(f, key)));
+        changesEl.append(row);
+      }
+    }
+  }
+
   $(".toggle").addEventListener("click", () => setEditing(!ui.editing));
   $(".fold").addEventListener("click", () => {
     ui.open = !ui.open;
@@ -671,9 +784,6 @@ html.st-editing [data-st-target]:focus { outline: 2px solid #0a84ff; background-
     const b = $(".copy");
     b.textContent = "Copied";
     setTimeout(() => (b.textContent = "Copy"), 1200);
-  });
-  $(".clear-page").addEventListener("click", () => {
-    if (store[FILE] && confirm("Undo every edit on this page?")) undoPage();
   });
   $(".clear-all").addEventListener("click", () => {
     if (!Object.keys(store).length || !confirm("Clear the edit log for every page?")) return;
