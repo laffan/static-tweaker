@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Static Tweaker example</title>
+  <script src="../static-tweaker.js" defer></script>
+  <style>
+    body { font: 17px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; color: #1d1d1f; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: .75rem 1rem; margin: .5rem 0; }
+    .card h3 { margin: 0; font-size: 1rem; }
+    .card p { margin: .25rem 0 0; color: #555; }
+  </style>
+</head>
+<body>
+  <h1>Static Tweaker example</h1>
+  <p>Serve this folder's parent (<code>python3 -m http.server</code>), open
+    <a href="http://localhost:8000/example/">localhost:8000/example/</a>, press Edit and change anything.</p>
+
+  <h2>Written in the HTML</h2>
+  <ul>
+    <li>Edit this sentence, or make part of it <strong>bold</strong>.</li>
+    <li>Drag the handle to move this item.</li>
+    <li>Links like <a href="https://example.com">this one</a> don't fire while editing.</li>
+  </ul>
+
+  <h2 id="json-title"></h2>
+  <div id="json-list"></div>
+
+  <script>
+    // A list rendered from data.json. The data-st-* attributes tell Static
+    // Tweaker which field each piece of text came from.
+    fetch("data.json").then((r) => r.json()).then((data) => {
+      const title = document.getElementById("json-title");
+      title.textContent = data.title;
+      title.dataset.stSource = "data.json#title";
+      title.dataset.stFormat = "text";
+
+      const list = document.getElementById("json-list");
+      list.dataset.stList = ".card";
+      list.dataset.stSource = "data.json#items";
+      data.items.forEach((item, i) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `<h3 data-st-source="data.json#items[${i}].name" data-st-format="text"></h3>
+          <p data-st-source="data.json#items[${i}].note">${item.note}</p>`;
+        card.querySelector("h3").textContent = item.name;
+        list.appendChild(card);
+      });
+    });
+  </script>
+</body>
+</html>

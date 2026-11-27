@@ -1,0 +1,17 @@
+{
+  "title": "Things to bring",
+  "items": [
+    {
+      "name": "Tent",
+      "note": "The <em>big</em> one, with the extra pegs."
+    },
+    {
+      "name": "Stove",
+      "note": "Check the gas first."
+    },
+    {
+      "name": "Lantern",
+      "note": "And spare batteries."
+    }
+  ]
+}
